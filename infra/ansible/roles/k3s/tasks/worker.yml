@@ -1,0 +1,30 @@
+---
+# ─── k3s/tasks/worker.yml ─────────────────────────────────────────────────────
+
+- name: Récupération de l'IP du master
+  ansible.builtin.set_fact:
+    k3s_master_ip: "{{ hostvars[groups['k3s_masters'][0]]['ansible_host'] }}"
+  tags: [k3s, worker]
+
+- name: Récupération du token depuis le master
+  ansible.builtin.set_fact:
+    k3s_node_token: "{{ hostvars[groups['k3s_masters'][0]]['k3s_node_token'] }}"
+  tags: [k3s, worker]
+
+- name: Jonction du worker au cluster K3s
+  ansible.builtin.shell: |
+    curl -sfL https://get.k3s.io | \
+    INSTALL_K3S_VERSION="{{ k3s_version }}" \
+    K3S_URL="https://{{ k3s_master_ip }}:6443" \
+    K3S_TOKEN="{{ k3s_node_token }}" \
+    sh -s - agent
+  args:
+    creates: /usr/local/bin/k3s-agent
+  tags: [k3s, worker]
+
+- name: Activation et démarrage du service K3s agent
+  ansible.builtin.service:
+    name: k3s-agent
+    state: started
+    enabled: true
+  tags: [k3s, worker]

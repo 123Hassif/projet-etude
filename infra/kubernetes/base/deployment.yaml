@@ -1,0 +1,127 @@
+---
+# ─── deployment.yaml ──────────────────────────────────────────────────────────
+# Déploiement principal de l'application
+# Resource limits définis → Green IT + stabilité cluster
+# Rolling update → rollback fonctionnel (kubectl rollout undo)
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  namespace: app
+  labels:
+    app: app
+    version: "1.0.0"
+  annotations:
+    deployment.kubernetes.io/revision: "1"
+spec:
+  replicas: 2                   # surchargé par overlay dev/prod
+
+  selector:
+    matchLabels:
+      app: app
+
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1               # 1 pod supplémentaire pendant la mise à jour
+      maxUnavailable: 0         # 0 pod indisponible → zéro downtime
+
+  template:
+    metadata:
+      labels:
+        app: app
+        version: "1.0.0"
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+        prometheus.io/path: "/metrics"
+
+    spec:
+      # ── Sécurité pod ──────────────────────────────────────────────────────
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 2000
+
+      # ── Conteneur principal ───────────────────────────────────────────────
+      containers:
+        - name: app
+          image: ghcr.io/ORGANISATION/app:latest   # remplacé par la CI/CD
+          imagePullPolicy: Always
+
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+
+          # ── Variables d'environnement ──────────────────────────────────
+          env:
+            - name: ENV
+              valueFrom:
+                configMapKeyRef:
+                  name: app-config
+                  key: env
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: db-password
+            - name: APP_SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: secret-key
+
+          # ── Resource limits (Green IT + stabilité) ─────────────────────
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+
+          # ── Health checks ─────────────────────────────────────────────
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: 8080
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            failureThreshold: 3
+
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: 8080
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            failureThreshold: 3
+
+          # ── Sécurité conteneur ────────────────────────────────────────
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+
+          # ── Volume temporaire (readOnlyRootFilesystem oblige) ─────────
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            - name: cache
+              mountPath: /app/cache
+
+      volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: cache
+          emptyDir: {}
+
+      # ── Politique de restart ───────────────────────────────────────────
+      restartPolicy: Always
+
+      # ── Pull secret registry privé ────────────────────────────────────
+      imagePullSecrets:
+        - name: registry-credentials

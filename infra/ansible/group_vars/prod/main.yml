@@ -1,0 +1,13 @@
+---
+# Surcharge prod — haute dispo, sécurité renforcée
+app_replicas: 3
+hpa_min_replicas: 2
+hpa_max_replicas: 10
+
+ufw_allowed_ports:
+  - 22
+  - 80
+  - 443
+  - 6443
+  - 10250
+  - 9100

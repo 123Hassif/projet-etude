@@ -1,0 +1,44 @@
+---
+# ═══════════════════════════════════════════════════════════════════════════════
+# site.yml — Playbook principal
+# Usage : ansible-playbook -i inventory/dev playbooks/site.yml
+# ═══════════════════════════════════════════════════════════════════════════════
+
+# ── Étape 1 : Configuration de base sur toutes les VMs ────────────────────────
+- name: Configuration commune (SSH + sécurité)
+  hosts: all
+  gather_facts: true
+  roles:
+    - role: common
+
+# ── Étape 2 : Installation Docker ─────────────────────────────────────────────
+- name: Installation Docker
+  hosts: all
+  gather_facts: false
+  roles:
+    - role: docker
+
+# ── Étape 3 : Installation K3s master ────────────────────────────────────────
+- name: Déploiement K3s master
+  hosts: k3s_masters
+  gather_facts: false
+  roles:
+    - role: k3s
+      vars:
+        k3s_role: master
+
+# ── Étape 4 : Jonction workers au cluster ────────────────────────────────────
+- name: Jonction K3s workers
+  hosts: k3s_workers
+  gather_facts: false
+  roles:
+    - role: k3s
+      vars:
+        k3s_role: worker
+
+# ── Étape 5 : Agent monitoring (master uniquement — node-exporter via DaemonSet) ─
+- name: Installation monitoring agent
+  hosts: k3s_masters
+  gather_facts: false
+  roles:
+    - role: monitoring

@@ -1,0 +1,31 @@
+---
+# ─── ingress.yaml ─────────────────────────────────────────────────────────────
+# Nginx Ingress Controller (installé via Helm dans le rôle k3s)
+# hostPort activé → port 80/443 directement sur l'IP de la VM
+
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: app-ingress
+  namespace: app
+  annotations:
+    nginx.ingress.kubernetes.io/rewrite-target: /
+spec:
+  ingressClassName: nginx
+  rules:
+    - http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: app-service
+                port:
+                  number: 80
+          - path: /healthz
+            pathType: Exact
+            backend:
+              service:
+                name: app-service
+                port:
+                  number: 80

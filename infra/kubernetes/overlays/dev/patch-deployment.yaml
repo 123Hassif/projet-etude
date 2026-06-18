@@ -1,0 +1,22 @@
+---
+# ─── overlays/dev/patch-deployment.yaml ──────────────────────────────────────
+# Surcharge dev : 1 réplica, ressources réduites
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  namespace: app
+spec:
+  replicas: 1
+  template:
+    spec:
+      containers:
+        - name: app
+          resources:
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+            limits:
+              cpu: "200m"
+              memory: "256Mi"

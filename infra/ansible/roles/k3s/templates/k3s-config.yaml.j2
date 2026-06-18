@@ -1,0 +1,16 @@
+# Géré par Ansible — ne pas modifier manuellement
+# K3s server configuration
+write-kubeconfig-mode: "{{ k3s_kubeconfig_mode }}"
+data-dir: "{{ k3s_data_dir }}"
+
+# Désactivation des composants non nécessaires (on utilise notre propre ingress)
+disable:
+  - traefik
+  - servicelb
+
+# Sécurité
+protect-kernel-defaults: true
+secrets-encryption: true
+
+# Logging
+log: /var/log/k3s.log

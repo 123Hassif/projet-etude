@@ -1,0 +1,8 @@
+# Valeurs par défaut correspondant aux noms générés par stack-1vm et stack-2vm
+# Modifiez si vous avez changé les préfixes dans les stacks
+
+rg_stack1_name   = "rg-stack-1vm"
+vnet_stack1_name = "stack1-vnet"
+
+rg_stack2_name   = "rg-stack-2vm"
+vnet_stack2_name = "stack2-vnet"

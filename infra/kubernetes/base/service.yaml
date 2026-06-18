@@ -1,0 +1,23 @@
+---
+# ─── service.yaml ─────────────────────────────────────────────────────────────
+
+apiVersion: v1
+kind: Service
+metadata:
+  name: app-service
+  namespace: app
+  labels:
+    app: app
+  annotations:
+    prometheus.io/scrape: "true"
+    prometheus.io/port: "8080"
+
+spec:
+  selector:
+    app: app
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: 8080
+  type: ClusterIP    # exposé via Ingress, pas directement

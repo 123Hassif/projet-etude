@@ -1,0 +1,117 @@
+---
+# ─── common/tasks/main.yml ────────────────────────────────────────────────────
+
+- name: Mise à jour des paquets système
+  ansible.builtin.apt:
+    update_cache: true
+    upgrade: safe
+    cache_valid_time: 3600
+  tags: [common, packages]
+
+- name: Installation des paquets de base
+  ansible.builtin.apt:
+    name:
+      - curl
+      - wget
+      - git
+      - vim
+      - unzip
+      - ca-certificates
+      - gnupg
+      - lsb-release
+      - python3-pip
+      - ufw
+      - fail2ban
+      - logrotate
+    state: present
+  tags: [common, packages]
+
+# ─── SSH ──────────────────────────────────────────────────────────────────────
+- name: Configuration sécurisée SSH
+  ansible.builtin.template:
+    src: sshd_config.j2
+    dest: /etc/ssh/sshd_config
+    owner: root
+    group: root
+    mode: '0600'
+    validate: /usr/sbin/sshd -t -f %s
+  notify: restart sshd
+  tags: [common, ssh]
+
+- name: Création du groupe deploy
+  ansible.builtin.group:
+    name: "{{ deploy_group }}"
+    state: present
+  tags: [common, users]
+
+- name: Création de l'utilisateur deploy
+  ansible.builtin.user:
+    name: "{{ deploy_user }}"
+    group: "{{ deploy_group }}"
+    groups: sudo,docker
+    shell: /bin/bash
+    create_home: true
+    state: present
+  tags: [common, users]
+
+# ─── Firewall UFW ─────────────────────────────────────────────────────────────
+- name: Activation UFW (deny par défaut)
+  community.general.ufw:
+    state: enabled
+    policy: deny
+    direction: incoming
+  tags: [common, firewall]
+
+- name: Autorisation des ports nécessaires
+  community.general.ufw:
+    rule: allow
+    port: "{{ item }}"
+    proto: tcp
+  loop: "{{ ufw_allowed_ports }}"
+  tags: [common, firewall]
+
+# ─── Fail2ban ─────────────────────────────────────────────────────────────────
+- name: Configuration fail2ban
+  ansible.builtin.copy:
+    dest: /etc/fail2ban/jail.local
+    content: |
+      [DEFAULT]
+      bantime  = {{ fail2ban_bantime }}
+      maxretry = {{ fail2ban_maxretry }}
+      findtime = 600
+
+      [sshd]
+      enabled = true
+      port    = {{ ssh_port }}
+      logpath = %(sshd_log)s
+    mode: '0644'
+  notify: restart fail2ban
+  tags: [common, security]
+
+- name: Activation fail2ban
+  ansible.builtin.service:
+    name: fail2ban
+    state: started
+    enabled: true
+  tags: [common, security]
+
+# ─── Sysctl hardening ─────────────────────────────────────────────────────────
+- name: Paramètres sysctl sécurité
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    sysctl_set: true
+    state: present
+    reload: true
+  loop:
+    - key: "net.ipv4.ip_forward"
+      value: "1"    # requis K3s
+    - key: "net.ipv4.conf.all.accept_redirects"
+      value: "0"
+    - key: "net.ipv4.conf.all.send_redirects"
+      value: "0"
+    - key: "net.ipv4.tcp_syncookies"
+      value: "1"
+    - key: "kernel.dmesg_restrict"
+      value: "1"
+  tags: [common, security, sysctl]

@@ -1,0 +1,22 @@
+---
+# ─── overlays/prod/patch-deployment.yaml ─────────────────────────────────────
+# Surcharge prod : 3 réplicas, ressources production
+
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+  namespace: app
+spec:
+  replicas: 3
+  template:
+    spec:
+      containers:
+        - name: app
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "512Mi"

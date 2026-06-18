@@ -1,0 +1,95 @@
+---
+# ─── monitoring/tasks/main.yml ────────────────────────────────────────────────
+# 1. Installe node-exporter via Helm K3s (hostNetwork=true pour que Prometheus
+#    Docker puisse le scraper via host.docker.internal:9100)
+# 2. Déploie le stack monitoring via Docker Compose
+
+- name: Ajout du repo Helm prometheus-community
+  ansible.builtin.command: >
+    helm repo add prometheus-community
+    https://prometheus-community.github.io/helm-charts
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  changed_when: false
+  tags: [monitoring, helm]
+
+- name: Mise à jour des repos Helm
+  ansible.builtin.command: helm repo update
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  changed_when: false
+  tags: [monitoring, helm]
+
+- name: Création du namespace monitoring
+  ansible.builtin.command: >
+    kubectl create namespace {{ prometheus_namespace }} --dry-run=client -o yaml | kubectl apply -f -
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  changed_when: false
+  tags: [monitoring, k8s]
+
+- name: Installation node-exporter via Helm
+  ansible.builtin.command: >
+    helm upgrade --install node-exporter
+    prometheus-community/prometheus-node-exporter
+    --namespace {{ prometheus_namespace }}
+    --set hostNetwork=true
+    --set service.port={{ node_exporter_port }}
+    --wait --timeout 5m
+  environment:
+    KUBECONFIG: /etc/rancher/k3s/k3s.yaml
+  register: helm_node_exporter
+  changed_when: "'has been upgraded' in helm_node_exporter.stdout or 'has been installed' in helm_node_exporter.stdout"
+  tags: [monitoring, helm]
+
+- name: Création du répertoire monitoring sur le host
+  ansible.builtin.file:
+    path: /opt/monitoring
+    state: directory
+    mode: '0755'
+  tags: [monitoring]
+
+- name: Copie des fichiers Docker Compose
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../../monitoring/"
+    dest: /opt/monitoring/
+    mode: '0644'
+  tags: [monitoring]
+
+- name: Déploiement alertmanager.yml (template avec secrets Vault)
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../../monitoring/alertmanager/alertmanager.yml"
+    dest: /opt/monitoring/alertmanager/alertmanager.yml
+    mode: '0600'
+  tags: [monitoring, secrets]
+
+- name: Création du fichier .env (secrets Grafana)
+  ansible.builtin.copy:
+    dest: /opt/monitoring/.env
+    content: |
+      GRAFANA_ADMIN_PASSWORD={{ vault_grafana_admin_password }}
+    mode: '0600'
+  tags: [monitoring, secrets]
+
+- name: Démarrage du stack monitoring
+  ansible.builtin.command: >
+    docker compose -f /opt/monitoring/docker-compose.yml up -d --remove-orphans
+  changed_when: true
+  tags: [monitoring, deploy]
+
+- name: Démarrage des agents (promtail)
+  ansible.builtin.command: >
+    docker compose -f /opt/monitoring/docker-compose-agents.yml up -d --remove-orphans
+  changed_when: true
+  tags: [monitoring, deploy]
+
+- name: Vérification des containers monitoring
+  ansible.builtin.command: docker compose -f /opt/monitoring/docker-compose.yml ps
+  register: monitoring_ps
+  changed_when: false
+  tags: [monitoring, verify]
+
+- name: Affichage état du stack monitoring
+  ansible.builtin.debug:
+    msg: "{{ monitoring_ps.stdout_lines }}"
+  tags: [monitoring, verify]

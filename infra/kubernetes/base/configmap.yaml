@@ -1,0 +1,17 @@
+---
+# ─── configmap.yaml ───────────────────────────────────────────────────────────
+# Variables non sensibles — peuvent être committées
+
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  namespace: app
+  labels:
+    app: app
+data:
+  env: "dev"              # surchargé par overlay prod
+  log-level: "info"
+  db-port: "5432"
+  db-name: "appdb"
+  app-port: "8080"

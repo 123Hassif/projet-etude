@@ -1,0 +1,7 @@
+[extend]
+useDefault = true
+
+[allowlist]
+paths = [
+  "infra/kubernetes/base/secrets.yaml"
+]

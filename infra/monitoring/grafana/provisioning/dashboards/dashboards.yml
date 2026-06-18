@@ -1,0 +1,11 @@
+apiVersion: 1
+
+providers:
+  - name: 'Dashboards par défaut'
+    orgId: 1
+    folder: 'Supervision ESN'  # Le nom du dossier qui apparaîtra dans Grafana
+    type: file
+    disableDeletion: false
+    updateIntervalSeconds: 10
+    options:
+      path: /etc/grafana/provisioning/dashboards  # L'emplacement où Grafana lira les JSON

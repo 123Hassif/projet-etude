@@ -1,0 +1,11 @@
+---
+# ─── overlays/prod/patch-hpa.yaml ────────────────────────────────────────────
+
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: app-hpa
+  namespace: app
+spec:
+  minReplicas: 2
+  maxReplicas: 10

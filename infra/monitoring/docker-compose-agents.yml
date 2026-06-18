@@ -1,0 +1,33 @@
+---
+networks:
+  monitoring-network:
+    external: true
+
+services:
+
+  promtail:
+    image: grafana/promtail:2.9.0
+    container_name: promtail
+    restart: unless-stopped
+    volumes:
+      - /var/log:/var/log
+      - ./agents/promtail-config.yml:/etc/promtail/config.yml
+    command: -config.file=/etc/promtail/config.yml
+    networks:
+      - monitoring-network
+
+  # Green IT — nécessite le support powercap sur le host (Azure VM avec Intel RAPL)
+  scaphandre:
+    image: hubblo/scaphandre:latest
+    container_name: scaphandre
+    restart: unless-stopped
+    profiles:
+      - green-it
+    volumes:
+      - /sys/class/powercap:/sys/class/powercap:ro
+      - /proc:/proc:ro
+    command: prometheus
+    ports:
+      - "8082:8080"
+    networks:
+      - monitoring-network

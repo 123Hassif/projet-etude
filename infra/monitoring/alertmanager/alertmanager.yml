@@ -1,0 +1,14 @@
+global:
+  resolve_timeout: 5m
+
+route:
+  group_by: ['alertname']
+  group_wait: 10s
+  group_interval: 1m
+  repeat_interval: 1h
+  receiver: 'canal_messagerie'
+
+receivers:
+  - name: 'canal_messagerie'
+    discord_configs:
+      - webhook_url: '{{ vault_discord_webhook_url }}'

@@ -1,0 +1,178 @@
+---
+# ═══════════════════════════════════════════════════════════════════════════════
+# playbooks/k3s-deploy.yml
+# Déploie les manifests Kubernetes sur le cluster K3s
+# Appelé par la CI/CD à l'étape "Deploy K3s" (step 11 du pipeline)
+#
+# Usage :
+#   ansible-playbook -i inventory/dev playbooks/k3s-deploy.yml -e "env=dev image_tag=abc123"
+#   ansible-playbook -i inventory/prod playbooks/k3s-deploy.yml -e "env=prod image_tag=v1.2.0"
+# ═══════════════════════════════════════════════════════════════════════════════
+
+- name: Déploiement stack containerisée sur K3s
+  hosts: k3s_masters
+  gather_facts: false
+
+  vars:
+    manifests_remote_dir: /tmp/k8s-manifests
+    base_dir: "{{ manifests_remote_dir }}/base"
+    overlay_dir: "{{ manifests_remote_dir }}/overlays/{{ env }}"
+    kubeconfig: /etc/rancher/k3s/k3s.yaml
+
+  tasks:
+
+    # ── Copie des manifests depuis le controller vers le master ───────────────
+    - name: Copie des manifests Kubernetes vers le master
+      ansible.builtin.copy:
+        src: "{{ playbook_dir }}/../../kubernetes/"
+        dest: "{{ manifests_remote_dir }}/"
+        mode: '0644'
+      tags: [deploy, manifests]
+
+    # ── Pré-requis ────────────────────────────────────────────────────────────
+    - name: Vérification que kubectl est disponible
+      ansible.builtin.command: kubectl version --client
+      changed_when: false
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      tags: [deploy, check]
+
+    - name: Vérification que le cluster est accessible
+      ansible.builtin.command: kubectl get nodes
+      changed_when: false
+      register: nodes_check
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      tags: [deploy, check]
+
+    - name: Affichage des nodes du cluster
+      ansible.builtin.debug:
+        msg: "{{ nodes_check.stdout_lines }}"
+      tags: [deploy, check]
+
+    # ── Injection des secrets depuis les variables Ansible Vault ──────────────
+    - name: Création du namespace
+      ansible.builtin.command: >
+        kubectl create namespace app --dry-run=client -o yaml | kubectl apply -f -
+      changed_when: false
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      tags: [deploy, secrets]
+
+    - name: Injection du secret applicatif
+      ansible.builtin.shell: |
+        kubectl create secret generic app-secrets \
+          --namespace app \
+          --from-literal=db-password="{{ vault_db_password }}" \
+          --from-literal=secret-key="{{ vault_secret_key }}" \
+          --from-literal=db-host="{{ vault_db_host }}" \
+          --dry-run=client -o yaml | kubectl apply -f -
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      no_log: true    # ne pas afficher les valeurs sensibles dans les logs
+      tags: [deploy, secrets]
+
+    - name: Injection du secret registry
+      ansible.builtin.shell: |
+        kubectl create secret docker-registry registry-credentials \
+          --namespace app \
+          --docker-server=ghcr.io \
+          --docker-username="{{ vault_registry_user }}" \
+          --docker-password="{{ vault_registry_token }}" \
+          --dry-run=client -o yaml | kubectl apply -f -
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      no_log: true
+      tags: [deploy, secrets]
+
+    # ── Déploiement des manifests base ────────────────────────────────────────
+    - name: Application du ConfigMap
+      ansible.builtin.command: >
+        kubectl apply -f {{ base_dir }}/configmap.yaml
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      tags: [deploy, manifests]
+
+    - name: Application du RBAC
+      ansible.builtin.command: >
+        kubectl apply -f {{ base_dir }}/rbac.yaml
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      tags: [deploy, manifests]
+
+    - name: Application du Deployment
+      ansible.builtin.command: >
+        kubectl apply -f {{ base_dir }}/deployment.yaml
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      tags: [deploy, manifests]
+
+    - name: Mise à jour de l'image dans le Deployment
+      ansible.builtin.command: >
+        kubectl set image deployment/app
+        app=ghcr.io/{{ github_owner }}/{{ app_name }}:{{ image_tag }}
+        --namespace app
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      tags: [deploy, manifests]
+
+    - name: Application du Service
+      ansible.builtin.command: >
+        kubectl apply -f {{ base_dir }}/service.yaml
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      tags: [deploy, manifests]
+
+    - name: Application de l'Ingress
+      ansible.builtin.command: >
+        kubectl apply -f {{ base_dir }}/ingress.yaml
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      tags: [deploy, manifests]
+
+    - name: Application du HPA (overlay {{ env }})
+      ansible.builtin.command: >
+        kubectl apply -f {{ overlay_dir }}/patch-hpa.yaml
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      tags: [deploy, manifests, hpa]
+
+    # ── Attente du rollout ────────────────────────────────────────────────────
+    - name: Attente du rollout complet
+      ansible.builtin.command: >
+        kubectl rollout status deployment/app
+        --namespace app
+        --timeout=5m
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      register: rollout_status
+      tags: [deploy, verify]
+
+    - name: Affichage du statut du rollout
+      ansible.builtin.debug:
+        msg: "{{ rollout_status.stdout }}"
+      tags: [deploy, verify]
+
+    # ── Health check final ────────────────────────────────────────────────────
+    - name: Vérification pods Running
+      ansible.builtin.command: >
+        kubectl get pods --namespace app -l app=app
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      register: pods_status
+      changed_when: false
+      tags: [deploy, verify]
+
+    - name: Affichage état des pods
+      ansible.builtin.debug:
+        msg: "{{ pods_status.stdout_lines }}"
+      tags: [deploy, verify]
+
+    # ── Rollback automatique si échec ─────────────────────────────────────────
+    - name: Rollback si le déploiement a échoué
+      ansible.builtin.command: >
+        kubectl rollout undo deployment/app --namespace app
+      environment:
+        KUBECONFIG: "{{ kubeconfig }}"
+      when: rollout_status.rc != 0
+      tags: [deploy, rollback]

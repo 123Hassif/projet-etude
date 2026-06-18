@@ -1,0 +1,25 @@
+# phase 4
+groups:
+  - name: alertes_techniques
+    rules:
+      - alert: HighCPUUsage
+        # Condition : Le CPU est utilisé à plus de 80%
+        expr: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[5m])) * 100) > 80
+        # Durée : La condition doit être vraie pendant 5 minutes sans interruption
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Alerte CPU Critique sur {{ $labels.instance }}"
+          description: "Le serveur consomme plus de 80% de son processeur depuis 5 minutes."
+
+  - name: alertes_green_it
+    rules:
+      - alert: GaspillageEnergie
+        expr: energy_consumption_watts{env="test"} > 100
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Gaspillage Écologique - Environnement de Test ({{ $labels.instance }})"
+          description: "La consommation électrique nocturne est anormalement élevée. Veuillez éteindre les serveurs de test."

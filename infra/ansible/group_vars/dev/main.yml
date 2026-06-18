@@ -1,0 +1,20 @@
+---
+# Surcharge dev — ressources réduites, logs verbeux
+k3s_server_args: "--disable traefik --disable servicelb --write-kubeconfig-mode 0644"
+docker_log_max_size: "10m"
+
+# Replicas réduits en dev
+app_replicas: 1
+hpa_min_replicas: 1
+hpa_max_replicas: 3
+
+# Ports monitoring ouverts en dev pour accès direct (Grafana, Prometheus)
+ufw_allowed_ports:
+  - 22
+  - 80
+  - 443
+  - 6443
+  - 10250
+  - 9100
+  - 9090
+  - 3000

@@ -1,0 +1,10 @@
+---
+# ─── k3s/tasks/main.yml ───────────────────────────────────────────────────────
+
+- name: Installation K3s master
+  ansible.builtin.include_tasks: master.yml
+  when: k3s_role == 'master'
+
+- name: Jonction K3s worker
+  ansible.builtin.include_tasks: worker.yml
+  when: k3s_role == 'worker'

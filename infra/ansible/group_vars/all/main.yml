@@ -1,0 +1,45 @@
+---
+# ─── Versions ────────────────────────────────────────────────────────────────
+docker_version: "26.1"
+k3s_version: "v1.30.2+k3s1"
+helm_version: "v3.15.2"
+
+# ─── Utilisateur système ──────────────────────────────────────────────────────
+ansible_user: azureadmin
+deploy_user: deploy
+deploy_group: deploy
+
+# ─── SSH ─────────────────────────────────────────────────────────────────────
+ssh_port: 22
+ssh_allowed_users:
+  - azureuser
+  - deploy
+
+# ─── Docker ──────────────────────────────────────────────────────────────────
+docker_compose_version: "v2.27.0"
+docker_registry: ghcr.io
+docker_log_driver: json-file
+docker_log_max_size: "50m"
+docker_log_max_file: "3"
+
+# ─── K3s ─────────────────────────────────────────────────────────────────────
+k3s_server_args: "--disable traefik --disable servicelb"
+k3s_kubeconfig_mode: "0644"
+k3s_config_dir: /etc/rancher/k3s
+k3s_data_dir: /var/lib/rancher/k3s
+
+# ─── Monitoring ───────────────────────────────────────────────────────────────
+prometheus_namespace: monitoring
+grafana_namespace: monitoring
+node_exporter_port: 9100
+
+# ─── Sécurité ─────────────────────────────────────────────────────────────────
+fail2ban_maxretry: 5
+fail2ban_bantime: 3600
+ufw_allowed_ports:
+  - 22
+  - 80
+  - 443
+  - 6443   # K3s API
+  - 10250  # Kubelet
+  - 9100   # Node exporter

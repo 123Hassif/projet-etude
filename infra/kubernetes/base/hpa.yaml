@@ -1,0 +1,57 @@
+---
+# ─── hpa.yaml ─────────────────────────────────────────────────────────────────
+# Horizontal Pod Autoscaler
+# Scale automatique sur CPU et RAM → Green IT (on ne sur-provisionne pas)
+# autoscaling/v2 = API stable depuis K8s 1.23 / K3s v1.25+
+
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: app-hpa
+  namespace: app
+  labels:
+    app: app
+
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: app
+
+  # ── Limites de réplicas ─────────────────────────────────────────────────
+  minReplicas: 2     # surchargé par overlay dev (min=1) / prod (min=2)
+  maxReplicas: 10    # surchargé par overlay prod (max=10)
+
+  # ── Métriques de déclenchement ──────────────────────────────────────────
+  metrics:
+    # Scale up si CPU > 70%
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: 70
+
+    # Scale up si RAM > 80%
+    - type: Resource
+      resource:
+        name: memory
+        target:
+          type: Utilization
+          averageUtilization: 80
+
+  # ── Comportement de scaling ─────────────────────────────────────────────
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 60     # attend 60s avant de scale up
+      policies:
+        - type: Pods
+          value: 2                        # ajoute max 2 pods à la fois
+          periodSeconds: 60
+
+    scaleDown:
+      stabilizationWindowSeconds: 300    # attend 5min avant de scale down (évite le flapping)
+      policies:
+        - type: Percent
+          value: 25                       # réduit max 25% des pods à la fois
+          periodSeconds: 60

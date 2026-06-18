@@ -1,0 +1,5 @@
+resource_group_name = "rg-stack-2vm"
+location            = "westeurope"
+prefix              = "stack2"
+admin_username      = "azureuser"
+# $env:TF_VAR_admin_password="MonMotDePasse123!"

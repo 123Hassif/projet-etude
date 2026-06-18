@@ -1,0 +1,44 @@
+---
+# ─── rbac.yaml ────────────────────────────────────────────────────────────────
+# RBAC : principe du moindre privilège
+# L'application n'a accès qu'à ses propres ressources dans son namespace
+
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: app-sa
+  namespace: app
+  labels:
+    app: app
+automountServiceAccountToken: false   # désactivé par défaut, sécurité
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: app-role
+  namespace: app
+rules:
+  # Lecture seule sur les ConfigMaps et Secrets de l'app
+  - apiGroups: [""]
+    resources: ["configmaps", "secrets"]
+    verbs: ["get", "list"]
+  # Lecture des pods (pour health checks internes)
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list"]
+
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: app-rolebinding
+  namespace: app
+subjects:
+  - kind: ServiceAccount
+    name: app-sa
+    namespace: app
+roleRef:
+  kind: Role
+  apiGroup: rbac.authorization.k8s.io
+  name: app-role
